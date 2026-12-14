@@ -127,12 +127,72 @@ def build_target(target, todo, orig_dir, codemap, roundtrip):
         raise SystemExit("[%s] 크기가 변했다" % target)
 
 
+FULL = os.path.join(TRANS, "scen_full.tsv")      # 12-14 밤 전면 재번역(tools/dc_full_ko.py) — 있으면 SCENARIO 는 psi2_build 로 길이 자유 + 쪽 나눔
+
+
+def load_full():
+    rows = {}
+    for line in open(FULL, encoding="utf-8").read().splitlines()[1:]:
+        c = line.split("\t")
+        if len(c) >= 2 and c[1]: rows[c[0]] = c[1]
+    return rows
+
+
+def encode_words(ko, codemap, where):
+    out = []
+    for ch in parse_ko(ko):
+        if isinstance(ch, int): out.append(ch); continue
+        if ch == "⏎": out.append(0xA0FF); continue
+        if ch in codemap: out.append(codemap[ch]); continue
+        try: b = ch.encode("cp932")
+        except Exception: raise SystemExit("[%s] 인코딩 불가: %r (%s)" % (where, ch, ko))
+        if len(b) != 2: raise SystemExit("[%s] 2바이트가 아님: %r (%s)" % (where, ch, ko))
+        c = int.from_bytes(b, "big")
+        if F.sjis_to_index(c) is None: raise SystemExit("[%s] 폰트 밖 코드 %04X %r" % (where, c, ch))
+        out.append(c)
+    return out
+
+
+def build_scen_full(codemap):
+    """두 디스크 SCENARIO(바이트 같음)를 scen_full.tsv 로 다시 짬 — 0x14/0x15 는 3줄마다 쪽 나눔(psi2_build 원문 관례)"""
+    import psi2, psi2_build
+    from extract_new_tsv import dec
+    full = load_full()
+    d = open(os.path.join(SRC, "SCENARIO.DAT"), "rb").read()
+    text = {}; npage = 0; nmsg = 0
+    for i, blk, base in psi2.entries(d):
+        L, p, e = psi2.disasm(blk)
+        for s, e2, info in L:
+            if not info["text"]: continue
+            ja = dec(blk, *info["text"]); ko = full.get(ja)
+            if not ko or ko == ja: continue
+            ls = ko.split("⏎")
+            if info["op"] in ((0, 0x14), (0, 0x15)) and len(ls) > 3:
+                np_ = -(-len(ls) // 3); sz = [len(ls) // np_ + (1 if k < len(ls) % np_ else 0) for k in range(np_)]; pages = []; at = 0
+                for z in sz: pages.append(encode_words("⏎".join(ls[at:at + z]), codemap, "SCEN %d" % i)); at += z
+                text[(i, info["text"][0])] = pages; npage += 1
+            else:
+                text[(i, info["text"][0])] = encode_words(ko, codemap, "SCEN %d" % i)
+            nmsg += 1
+    out = psi2_build.rebuild(d, text)
+    for i, blk, base in psi2.entries(out):                                # 다시 풀기 검산
+        L, p, e = psi2.disasm(blk); assert p == e, i
+        assert len(blk) <= 44 * 1024 or True
+    big = max(len(blk) for i, blk, base in psi2.entries(out))
+    if big > 44 * 1024: raise SystemExit("항목 %d B > 적재 한도 44 KB" % big)
+    if len(out) < len(d): out = out + bytes(len(d) - len(out))         # 원본보다 작으면 0 으로 채워 같은 크기(트랙 제자리 쓰기·디렉터리 그대로)
+    elif len(out) > len(d): raise SystemExit("SCENARIO %d B > 원본 %d B — 트랙 앞 빈 구간 재배치 필요" % (len(out), len(d)))
+    open(os.path.join(BUILD, "SCENARIO.DAT"), "wb").write(out)
+    print("SCENARIO.DAT 전면 재번역: 글 %d · 쪽 나눔 %d · %d → %d B (가장 큰 항목 %d B)" % (nmsg, npage, len(d), len(out), big))
+
+
 def main():
     roundtrip = "--roundtrip" in sys.argv
+    full = not roundtrip and os.path.exists(FULL)
     tsvs = {name: load(os.path.join(TRANS, name)) for name in TARGETS}
     todos = {}
     for name, rows in tsvs.items():
-        todos[name] = [] if roundtrip else [r for r in rows if r["ko"].strip()]
+        todos[name] = [] if roundtrip or (full and name == "SCENARIO_text.tsv") else [r for r in rows if r["ko"].strip()]
 
     # 1) 전 대상의 한글 음절을 합쳐 한 번만 배정
     syll = []
@@ -150,6 +210,11 @@ def main():
                 continue
             for ch in line.split("	")[1]:
                 if "가" <= ch <= "힣" and ch not in syll:
+                    syll.append(ch)
+    if full:                                                            # 전면 재번역 음절도 같은 배정표에
+        for ko in load_full().values():
+            for ch in parse_ko(ko):
+                if isinstance(ch, str) and "가" <= ch <= "힣" and ch not in syll:
                     syll.append(ch)
     codemap = {}
     code = KANJI_START
@@ -184,6 +249,8 @@ def main():
 
     # 3) 각 대상 파일
     for name, target in TARGETS.items():
+        if full and target == "SCENARIO.DAT":
+            build_scen_full(codemap); continue
         build_target(target, todos[name], SRC, codemap, roundtrip)
 
     print("완료 — work/build/ 에 SYSTEM.DAT + %s" % ", ".join(TARGETS.values()))

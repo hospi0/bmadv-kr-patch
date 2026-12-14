@@ -230,7 +230,7 @@ def build_scen_full(codemap):
                 for z in sz: pages.append(encode_words("⏎".join(ls[at:at + z]), codemap, "SCEN %d" % i)); at += z
                 text[(i, info["text"][0])] = pages; npage += 1
             else:
-                text[(i, info["text"][0])] = encode_words(ko, codemap, "SCEN %d" % i)
+                text[(i, info["text"][0])] = encode_words("⏎".join(ls), codemap, "SCEN %d" % i)   # ★12-15: 다시 접은 줄(ls)로 — 예전엔 ko 를 넣어 줄 나눔이 안 먹었음
             nmsg += 1
     out = psi2_build.rebuild(d, text)
     for i, blk, base in psi2.entries(out):                                # 다시 풀기 검산

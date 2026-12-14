@@ -52,6 +52,37 @@ def rewrap(ko):
     return '⏎'.join(ls)
 
 
+def align_brackets(ja, ko):
+    """★드캐 원문 부호에 맞춤(2026-12-15 하스피 «용어 다시 점검» 중 발견, 새턴에서 가져온 1,260줄)
+    새턴 번역은 새턴 원문 『』 강조를 따르는데 드캐 원문은 강조가 없거나 「」 · 속말 （ ） 은 새턴 번역에 없음.
+    → 원문에 『 없으면 『』 빼기 · 원문이 「」 만 쓰고 개수 같으면 『』→「」 · 원문 전체가 （…）이면 감싸기(이어지는 줄 들여쓰기 원문대로)
+    돌려줌 (새 번역, 남은 어긋남 목록)"""
+    nj, nk = ja.count('『'), ko.count('『')
+    if nj == 0 and nk and ja.count('「') == nk and '「' not in ko:
+        ko = ko.replace('『', '「').replace('』', '」')
+    elif nj == 0 and nk:
+        ko = ko.replace('『', '').replace('』', '')
+    jl = ja.split('⏎'); body = ja.strip('　 ')
+    if body.startswith('（') and body.endswith('）') and body.count('（') == 1 and '（' not in ko and '(' not in ko:
+        kl = ko.split('⏎')
+        ind = '　' if any(x.startswith('　') for x in jl[1:]) else ''
+        kl = ['（' + kl[0].lstrip('　')] + [ind + x.lstrip('　') for x in kl[1:]]
+        kl[-1] = kl[-1] + '）'; ko = '⏎'.join(kl)
+    if '（' not in ja and '）' not in ja and ('(' in ko or '（' in ko):     # 원문에 없는 속말 괄호 빼기
+        ko = re.sub(r'[()（）]', '', ko)
+    jb, kb = ja.strip('　 '), ko.strip('　 ')
+    if jb.startswith('「') and jb.endswith('」') and jb.count('「') == 1 and '「' not in ko:
+        ko = '「' + kb + '」'
+    elif '「' not in ja and kb.startswith('「') and kb.endswith('」'):
+        ko = re.sub(r'[「」]', '', ko)
+    left = [a for a in '『「（' if ja.count(a) != ko.count(a) + (ko.count('(') if a == '（' else 0)]
+    return ko, left
+
+
+NAME_FIX = [('クレージュ', ('클레주', '크레주'), '크레이쥬'), ('シャムシェル', ('샴셰르',), '샴셸'),
+            ('メフィスト・フェレス', ('메피스토펠레스',), '메피스토 펠레스'), ('ハルマゲドン', ('하르마게돈',), '아마겟돈')]   # 12-15 판 대조
+
+
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     # 드캐 고유 원문
@@ -115,7 +146,7 @@ def main():
     if os.path.exists(mp):
         for l in open(mp, encoding='utf-8').read().splitlines()[1:]:
             c = l.split('\t'); MAN[c[0]] = c[1]
-    rows = []; st = collections.Counter(); miss = []
+    rows = []; st = collections.Counter(); miss = []; brk = []
     for ja, kind in U.items():
         if not norm(ja.replace('⏎', '\\n')):
             rows.append((ja, ja, '부호만')); st['부호만'] += 1; continue
@@ -131,10 +162,19 @@ def main():
         st[src] += 1
         if ko is None: rows.append((ja, '', src)); continue
         ko = M.squeeze(re.sub(r'(…{2,}|\.{2,}|‥+)', '…', ko))
+        for sj, wrong, right in NAME_FIX:
+            if sj in ja:
+                for w in wrong: ko = ko.replace(w, right)
+        if src.startswith('새턴') or src == '옛 드캐':
+            ko, left = align_brackets(ja, ko)
+            if left: brk.append((ja, ko, src, ''.join(left)))
         if kind in ('대사', '나레이션', '기타'): ko = rewrap(ko)
         rows.append((ja, dcize(ko), src))
     open(OUT, 'w', encoding='utf-8', newline='\n').write('JP\tKO\t출처\n' + '\n'.join('\t'.join(r) for r in rows) + '\n')
     print('고유 원문', len(U), dict(st)); print('→', OUT)
+    bp = os.path.join(ROOT, 'work', 'review', 'dc_부호어긋남_1215.tsv')
+    open(bp, 'w', encoding='utf-8-sig', newline='\n').write('JP\tKO\t출처\t어긋난 부호\n' + '\n'.join('\t'.join(r) for r in brk) + '\n')
+    print('부호 남은 어긋남', len(brk), '→', bp)
     for m in miss[:15]: print('  없음:', m[:60])
 
 

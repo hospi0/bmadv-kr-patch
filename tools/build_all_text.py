@@ -153,13 +153,69 @@ def encode_words(ko, codemap, where):
     return out
 
 
+DC_MID, DC_LAST = 16, 17      # ★드캐 대사 창: 17칸을 꽉 채우면 저절로 줄이 넘어가 뒤 줄바꿈과 겹쳐 빈 줄 → 마지막 줄 밀려 사라짐(2026-12-15 하스피 스샷)
+                              #   원본도 가운데 줄 17칸 11개뿐(16칸 270), 끝 줄은 17칸 238 → 가운데 ≤16 · 끝 ≤17
+
+
+def dc_width(s):
+    return len(TOKEN.sub("XXXX", s))                                     # 이름 변수 {B000}/{B001} = 4칸으로 셈
+
+
+def dc_wrap(lines):
+    """A = 번역자 줄마다 따로 고르게 접기 · B = 메시지 통째로 다시 흘리기 → 쪽 수(3줄/쪽)가 같으면 A(줄바꿈 자리 보존), 아니면 B"""
+    if all(dc_width(x) <= DC_MID for x in lines[:-1]) and dc_width(lines[-1]) <= DC_LAST:
+        return lines
+    ind = "　" if any(x.startswith("　") for x in lines[1:]) else ""       # 괄호 속 이어지는 줄 들여쓰기 관례
+    a = []
+    for k, x in enumerate(lines):
+        a += _dc_flow([x], last=(k == len(lines) - 1), ind=ind)
+    b = _dc_flow(lines, last=True, ind=ind)
+    return a if -(-len(a) // 3) <= -(-len(b) // 3) else b
+
+
+def _dc_flow(lines, last=True, ind=""):
+    """폭 넘는 줄이 있으면 메시지 전체를 낱말(전각 공백) 단위로 다시 흘려 «가장 적은 줄 수 + 줄 길이 고르게» 나눔.
+    번역자 줄이 다 맞으면 그대로. 이어지는 줄 들여쓰기(　)가 원래 있었으면 유지."""
+    if len(lines) == 1 and dc_width(lines[0]) <= (DC_LAST if last else DC_MID):
+        return lines
+    indent = ind
+    lead = "　" if len(lines) == 1 and lines[0].startswith("　") else ""
+    words = []; brk = set()                                              # brk = 번역자 줄바꿈 자리(낱말 색인) — 같은 줄 수면 많이 살림
+    for x in lines:
+        if words: brk.add(len(words))
+        words += [w for w in x.strip("　").split("　") if w]
+    n = len(words); W = [dc_width(w) for w in words]
+    def width(i, j, first):                                              # words[i:j] 한 줄 폭
+        return sum(W[i:j]) + (j - i - 1) + (dc_width(lead) if first else dc_width(indent))
+    INF = (10 ** 9, 0, 0)
+    best = [INF] * (n + 1); best[n] = (0, 0, 0); cut = [n] * (n + 1)  # best[i] = (줄 수, −살린 줄바꿈, 가장 긴 줄 폭) — words[i:]
+    for i in range(n - 1, -1, -1):
+        for j in range(i + 1, n + 1):
+            w = width(i, j, i == 0)
+            lim = DC_LAST if (j == n and last) else DC_MID
+            if w > lim and j > i + 1: break
+            if w > lim:                                                  # 낱말 하나가 줄보다 길면 그대로(아래 글자 단위)
+                pass
+            r = best[j]; c = (r[0] + 1, r[1] - (j in brk), max(r[2], w))
+            if c < best[i]: best[i] = c; cut[i] = j
+    out = []; i = 0
+    while i < n:
+        j = cut[i]; ln = "　".join(words[i:j]); out.append((lead + ln) if i == 0 else indent + ln); i = j
+    res = []
+    for ln in out:                                                       # 그래도 넘치면(띄어쓰기 없는 긴 낱말) 글자 단위
+        while dc_width(ln) > DC_MID and (ln is not out[-1] or not last):
+            res.append(ln[:DC_MID]); ln = ln[DC_MID:]
+        res.append(ln)
+    return res
+
+
 def build_scen_full(codemap):
     """두 디스크 SCENARIO(바이트 같음)를 scen_full.tsv 로 다시 짬 — 0x14/0x15 는 3줄마다 쪽 나눔(psi2_build 원문 관례)"""
     import psi2, psi2_build
     from extract_new_tsv import dec
     full = load_full()
     d = open(os.path.join(SRC, "SCENARIO.DAT"), "rb").read()
-    text = {}; npage = 0; nmsg = 0
+    text = {}; npage = 0; nmsg = 0; nwrap = 0
     for i, blk, base in psi2.entries(d):
         L, p, e = psi2.disasm(blk)
         for s, e2, info in L:
@@ -167,6 +223,8 @@ def build_scen_full(codemap):
             ja = dec(blk, *info["text"]); ko = full.get(ja)
             if not ko or ko == ja: continue
             ls = ko.split("⏎")
+            if info["op"] in ((0, 0x14), (0, 0x15)):
+                ls = dc_wrap(ls); nwrap += ls != ko.split("⏎")
             if info["op"] in ((0, 0x14), (0, 0x15)) and len(ls) > 3:
                 np_ = -(-len(ls) // 3); sz = [len(ls) // np_ + (1 if k < len(ls) % np_ else 0) for k in range(np_)]; pages = []; at = 0
                 for z in sz: pages.append(encode_words("⏎".join(ls[at:at + z]), codemap, "SCEN %d" % i)); at += z
@@ -183,7 +241,7 @@ def build_scen_full(codemap):
     if len(out) < len(d): out = out + bytes(len(d) - len(out))         # 원본보다 작으면 0 으로 채워 같은 크기(트랙 제자리 쓰기·디렉터리 그대로)
     elif len(out) > len(d): raise SystemExit("SCENARIO %d B > 원본 %d B — 트랙 앞 빈 구간 재배치 필요" % (len(out), len(d)))
     open(os.path.join(BUILD, "SCENARIO.DAT"), "wb").write(out)
-    print("SCENARIO.DAT 전면 재번역: 글 %d · 쪽 나눔 %d · %d → %d B (가장 큰 항목 %d B)" % (nmsg, npage, len(d), len(out), big))
+    print("SCENARIO.DAT 전면 재번역: 글 %d · 다시 줄 나눔 %d · 쪽 나눔 %d · %d → %d B (가장 큰 항목 %d B)" % (nmsg, nwrap, npage, len(d), len(out), big))
 
 
 def main():

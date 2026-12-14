@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-r"""드캐 배포 묶음 (2026-12-14 밤, 전면 재번역 v0.95): dist/<NAME>/ : 디스크마다 트랙 3 xdelta + xdelta.exe + readme.txt(CP949) + 한글패치_적용.bat + zip
+r"""드캐 배포 묶음 (2026-12-14 밤, 전면 재번역 v0.91): dist/<NAME>/ : 디스크마다 트랙 3 xdelta + xdelta.exe + readme.txt(CP949) + 한글패치_적용.bat + zip
   입력 = work/track_v10/discN/…(Track 3).bin (tools/build_track3.py) · 검증: 원본 → xdelta → md5 = 빌드 트랙 md5(readme 패치md5)
   python tools/make_dist.py"""
 import hashlib, os, shutil, subprocess, sys, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VER = 'v0.95'; NAME = 'BlackMatrixAdvanced_KR_' + VER
+VER = 'v0.91'; NAME = 'BlackMatrixAdvanced_KR_' + VER
 XDELTA = r'C:\claude\utils\xdelta.exe'
 ORIG = {1: r'D:/hospi/My Documents/한글패치/DC/dc/Black-Matrix Advanced (Japan) (Disc 1)/Black-Matrix Advanced (Japan) (Disc 1) (Track 3).bin',
         2: r'D:/hospi/My Documents/한글패치/DC/dc/Black-Matrix Advanced (Japan) (Disc 2)/Black-Matrix Advanced (Japan) (Disc 2)/Black-Matrix Advanced (Japan) (Disc 2) (Track 3).bin'}

@@ -79,6 +79,7 @@ def align_brackets(ja, ko):
     return ko, left
 
 
+JOSA_FIX = [('펫로', '펫으로'), ('배덕의 거리이라', '배덕의 거리라'), ('요하네을', '요하네를'), ('샴셸가', '샴셸이'), ('요하네이⏎', '요하네가⏎'), ('루피루피을', '루피루피를'), ('루피루피이냐', '루피루피냐')]   # 12-15 조사 전수 검사(용어 바꾸며 받침 바뀜)
 NAME_FIX = [('クレージュ', ('클레주', '크레주'), '크레이쥬'), ('シャムシェル', ('샴셰르',), '샴셸'),
             ('メフィスト・フェレス', ('메피스토펠레스',), '메피스토 펠레스'), ('ハルマゲドン', ('하르마게돈',), '아마겟돈')]   # 12-15 판 대조
 
@@ -165,6 +166,7 @@ def main():
         for sj, wrong, right in NAME_FIX:
             if sj in ja:
                 for w in wrong: ko = ko.replace(w, right)
+        for a, b in JOSA_FIX: ko = ko.replace(a, b).replace(a.replace(' ', '　'), b.replace(' ', '　'))
         if src.startswith('새턴') or src == '옛 드캐':
             ko, left = align_brackets(ja, ko)
             if left: brk.append((ja, ko, src, ''.join(left)))

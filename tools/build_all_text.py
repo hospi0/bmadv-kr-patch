@@ -66,6 +66,7 @@ def load(path):
 
 
 GROWN = []
+SHRUNK = []
 
 
 def build_target(target, todo, orig_dir, codemap, roundtrip):
@@ -111,6 +112,11 @@ def build_target(target, todo, orig_dir, codemap, roundtrip):
                 if v == len(core_ja) and v < want <= r["n"]:
                     struct.pack_into("<H", out, o - 2, want)
                     GROWN.append((target, r["key"], core_ja, core_ko, v, want))
+                # ★12-15 하스피 «『포션   』 입수»: 짧아진 이름도 길이를 줄임 — 안 줄이면 채움 공백까지 그려 』 앞이 빔.
+                #   원본 값이 «채움 뺀 원문 길이» 일 때만(채움까지 세는 칸 v == n 은 원본이 그렇게 그리는 칸)
+                elif target == "PARAMETA.DAT" and v == len(core_ja) and want and want < v:
+                    struct.pack_into("<H", out, o - 2, want)
+                    SHRUNK.append((r["key"], core_ja, core_ko, v, want))
     dst = os.path.join(BUILD, target)
     open(dst, "wb").write(out)
     same = bytes(out) == orig
@@ -121,6 +127,7 @@ def build_target(target, todo, orig_dir, codemap, roundtrip):
         print("  ★길이필드(문자열 앞 u16) 늘림 %d곳 — 안 늘리면 화면에서 잘린다" % len(g))
         for _, key, ja, ko, v, want in sorted(set(g))[:40]:
             print("     key %-6s %s(%d) → %s(%d)" % (key, ja, v, ko, want))
+    if target == "PARAMETA.DAT": print("  이름 길이 줄임 %d곳(고유 %d)" % (len(SHRUNK), len(set(SHRUNK))))
     if roundtrip and not same:
         raise SystemExit("[%s] 무변경 왕복 실패 — 빌더가 무언가를 건드렸다" % target)
     if len(out) != len(orig):
@@ -215,7 +222,7 @@ def build_scen_full(codemap):
     from extract_new_tsv import dec
     full = load_full()
     d = open(os.path.join(SRC, "SCENARIO.DAT"), "rb").read()
-    text = {}; npage = 0; nmsg = 0; nwrap = 0
+    text = {}; npage = 0; nmsg = 0; nwrap = 0; vsplit = []
     for i, blk, base in psi2.entries(d):
         L, p, e = psi2.disasm(blk)
         for s, e2, info in L:
@@ -226,6 +233,7 @@ def build_scen_full(codemap):
             if info["op"] in ((0, 0x14), (0, 0x15)):
                 ls = dc_wrap(ls); nwrap += ls != ko.split("⏎")
             ls = [re.sub(r'([,.!?…，．！？、。])[ 　]+(?=\S)', r'\1', x) for x in ls]   # ★12-15 하스피: 다시 접은 뒤 부호 뒤 공백 지움
+            if info["op"] == (0, 0x15) and len(ls) > 3: vsplit.append("%d:0x%X %s" % (i, s, "⏎".join(ls)))   # ★음성 대사(0x1A+0x15)는 창을 나누면 음성이 끊김
             if info["op"] in ((0, 0x14), (0, 0x15)) and len(ls) > 3:
                 np_ = -(-len(ls) // 3); sz = [len(ls) // np_ + (1 if k < len(ls) % np_ else 0) for k in range(np_)]; pages = []; at = 0
                 for z in sz: pages.append(encode_words("⏎".join(ls[at:at + z]), codemap, "SCEN %d" % i)); at += z
@@ -233,6 +241,7 @@ def build_scen_full(codemap):
             else:
                 text[(i, info["text"][0])] = encode_words("⏎".join(ls), codemap, "SCEN %d" % i)   # ★12-15: 다시 접은 줄(ls)로 — 예전엔 ko 를 넣어 줄 나눔이 안 먹었음
             nmsg += 1
+    if vsplit: raise SystemExit("음성 대사 %d곳이 3줄을 넘어 창이 나뉨 — 번역을 3줄(16·16·17칸)로 고칠 것:\n%s" % (len(vsplit), "\n".join(vsplit)))
     out = psi2_build.rebuild(d, text)
     for i, blk, base in psi2.entries(out):                                # 다시 풀기 검산
         L, p, e = psi2.disasm(blk); assert p == e, i

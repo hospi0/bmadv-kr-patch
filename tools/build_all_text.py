@@ -225,6 +225,7 @@ def build_scen_full(codemap):
             ls = ko.split("⏎")
             if info["op"] in ((0, 0x14), (0, 0x15)):
                 ls = dc_wrap(ls); nwrap += ls != ko.split("⏎")
+            ls = [re.sub(r'([,.!?…，．！？、。])[ 　]+(?=\S)', r'\1', x) for x in ls]   # ★12-15 하스피: 다시 접은 뒤 부호 뒤 공백 지움
             if info["op"] in ((0, 0x14), (0, 0x15)) and len(ls) > 3:
                 np_ = -(-len(ls) // 3); sz = [len(ls) // np_ + (1 if k < len(ls) % np_ else 0) for k in range(np_)]; pages = []; at = 0
                 for z in sz: pages.append(encode_words("⏎".join(ls[at:at + z]), codemap, "SCEN %d" % i)); at += z

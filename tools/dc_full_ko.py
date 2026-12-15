@@ -167,6 +167,11 @@ def main():
             if sj in ja:
                 for w in wrong: ko = ko.replace(w, right)
         for a, b in JOSA_FIX: ko = ko.replace(a, b).replace(a.replace(' ', '　'), b.replace(' ', '　'))
+        if not ja.startswith('⏎') and ko.startswith('⏎'):                # ★12-15 실기: 새턴 줄에서 딸려 온 앞 줄바꿈 — 선택지에서 들여쓰기로 보임(최신 일곱 대죄 대사전)
+            ko = ko.lstrip('⏎')
+            jl, kl = ja.split('⏎'), ko.split('⏎')
+            if len(jl) == len(kl):                                         # 원문 줄 첫머리 전각 공백(책 제목 들여쓰기) 그대로
+                kl = [re.match(r'^　*', j).group(0) + k.lstrip('　 ') for j, k in zip(jl, kl)]; ko = '⏎'.join(kl)
         if src.startswith('새턴') or src == '옛 드캐':
             ko, left = align_brackets(ja, ko)
             if left: brk.append((ja, ko, src, ''.join(left)))

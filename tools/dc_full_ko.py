@@ -176,6 +176,8 @@ def main():
             ko, left = align_brackets(ja, ko)
             if left: brk.append((ja, ko, src, ''.join(left)))
         if kind in ('대사', '나레이션', '기타'): ko = rewrap(ko)
+        if kind == '선택항목':                                             # ★12-15 하스피: 메뉴·선택지 왼쪽 정렬(원문 가운데 맞춤 공백 뺌, «상 태»→«상태»)
+            ko = '⏎'.join(re.sub(r'^([가-힣])[ 　]([가-힣])$', r'\1\2', x.strip(' 　')) for x in ko.split('⏎'))
         rows.append((ja, dcize(ko), src))
     open(OUT, 'w', encoding='utf-8', newline='\n').write('JP\tKO\t출처\n' + '\n'.join('\t'.join(r) for r in rows) + '\n')
     print('고유 원문', len(U), dict(st)); print('→', OUT)

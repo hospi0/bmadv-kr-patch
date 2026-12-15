@@ -35,7 +35,7 @@ def main():
         if k[0] not in ('대사', '나레이션') and len(kl) != len(jl): probs.append('선택지·기타 줄 수 %d≠%d' % (len(jl), len(kl)))
         # 줄 첫머리 들여쓰기: 원문 첫 줄이 들여쓰기 없는데 번역 첫 줄 들여쓰기 / 반대(첫 줄만 — 뒷줄은 다시 접기로 바뀜)
         ji = len(re.match(r'^　*', jl[0]).group(0)); ki = len(re.match(r'^[　 ]*', kl[0]).group(0))
-        if (ji == 0) != (ki == 0): probs.append('첫 줄 들여쓰기 %d→%d' % (ji, ki))
+        if (ji == 0) != (ki == 0) and k[0] != '선택항목': probs.append('첫 줄 들여쓰기 %d→%d' % (ji, ki))
         for p in probs:
             cnt[(p.split(' ')[0] if not p.startswith('첫') else '첫 줄 들여쓰기', src)] += 1
             out.append((p, k[0], src, ja, ko))

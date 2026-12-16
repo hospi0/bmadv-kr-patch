@@ -2,7 +2,7 @@
 r"""드캐 배포 묶음 (2026-12-14 밤, 전면 재번역 v0.91): dist/<NAME>/ : 디스크마다 트랙 3 xdelta + xdelta.exe + readme.txt(CP949) + 한글패치_적용.bat + zip
   입력 = work/track_v10/discN/…(Track 3).bin (tools/build_track3.py) · 검증: 원본 → xdelta → md5 = 빌드 트랙 md5(readme 패치md5)
   python tools/make_dist.py"""
-import hashlib, os, shutil, subprocess, sys, zipfile
+import re, hashlib, os, shutil, subprocess, sys, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VER = 'v0.91'; NAME = 'BlackMatrixAdvanced_KR_' + VER
 XDELTA = r'C:\claude\utils\xdelta.exe'
@@ -87,7 +87,8 @@ def main():
     shutil.copy2(XDELTA, os.path.join(d, 'xdelta.exe'))
     open(os.path.join(d, 'readme.txt'), 'wb').write(README.format(ver=VER, name=NAME, **md).replace('\n', '\r\n').encode('cp949'))
     bat = open(os.path.join(ROOT, 'dist', 'BlackMatrixAdvanced_KR_v0.9', '한글패치_적용.bat'), 'rb').read().decode('cp949')
-    bat = bat.replace('v0.9', VER).replace('BlackMatrixAdvanced_KR_v0.9', NAME)
+    bat = re.sub(r'v0\.9(?![0-9])', VER, bat)      # ★예전엔 replace 를 두 번 해 «v0.911» 이 됐음(12-16 하스피 «배치파일에 오타») — 한 번에, 뒤에 숫자 없는 것만
+    for x in re.findall(r'"([^"%]*?)%N%(\.xdelta)"', bat): assert all(os.path.exists(os.path.join(d, x[0] + str(n) + x[1])) for n in (1, 2)), ('bat 이 없는 xdelta 를 가리킴', x)
     open(os.path.join(d, '한글패치_적용.bat'), 'wb').write(bat.encode('cp949'))
     z = os.path.join(ROOT, 'dist', NAME + '.zip')
     with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as zf:
